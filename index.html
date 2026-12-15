@@ -592,6 +592,131 @@
         } catch (e) {}
       }
 
+      const DB_NAME = 'op_reader_db_v1';
+      const DB_VERSION = 1;
+      const STORE_CHAPTERS = 'chapters';
+      const STORE_DELETED = 'deleted_chapters';
+
+      function openReaderDb() {
+        return new Promise((resolve, reject) => {
+          if (!('indexedDB' in window)) {
+            resolve(null);
+            return;
+          }
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(STORE_CHAPTERS)) {
+              db.createObjectStore(STORE_CHAPTERS, { keyPath: 'num' });
+            }
+            if (!db.objectStoreNames.contains(STORE_DELETED)) {
+              db.createObjectStore(STORE_DELETED, { keyPath: 'num' });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async function persistChapterToDb(chap) {
+        try {
+          const db = await openReaderDb();
+          if (!db) return;
+          const record = {
+            num: chap.num,
+            vol: chap.vol,
+            saga: chap.saga,
+            sagaLabel: chap.sagaLabel,
+            title: chap.title,
+            arc: chap.arc,
+            pages: chap.pages,
+            summary: chap.summary,
+            isPdf: Boolean(chap.isPdf),
+            pdfFileName: chap.pdfFileName || null,
+            pdfPages: Array.isArray(chap.pdfPages) ? chap.pdfPages : null,
+            panels: chap.panels
+          };
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction([STORE_CHAPTERS, STORE_DELETED], 'readwrite');
+            tx.objectStore(STORE_CHAPTERS).put(record);
+            tx.objectStore(STORE_DELETED).delete(chap.num);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch (err) {
+          console.warn('Failed to save chapter to IndexedDB:', err);
+        }
+      }
+
+      async function markChapterDeletedInDb(num) {
+        try {
+          const db = await openReaderDb();
+          if (!db) return;
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction([STORE_CHAPTERS, STORE_DELETED], 'readwrite');
+            tx.objectStore(STORE_CHAPTERS).delete(num);
+            tx.objectStore(STORE_DELETED).put({ num });
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+        } catch (err) {
+          console.warn('Failed to record deleted chapter in IndexedDB:', err);
+        }
+      }
+
+      async function hydrateChaptersFromDb() {
+        try {
+          const db = await openReaderDb();
+          if (!db) return;
+
+          const [savedChapters, deletedRows] = await Promise.all([
+            new Promise((resolve, reject) => {
+              const tx = db.transaction(STORE_CHAPTERS, 'readonly');
+              const req = tx.objectStore(STORE_CHAPTERS).getAll();
+              req.onsuccess = () => resolve(req.result || []);
+              req.onerror = () => reject(req.error);
+            }),
+            new Promise((resolve, reject) => {
+              const tx = db.transaction(STORE_DELETED, 'readonly');
+              const req = tx.objectStore(STORE_DELETED).getAll();
+              req.onsuccess = () => resolve(req.result || []);
+              req.onerror = () => reject(req.error);
+            })
+          ]);
+
+          const deletedSet = new Set(deletedRows.map((r) => r.num));
+          if (deletedSet.size > 0) {
+            for (let i = CHAPTERS.length - 1; i >= 0; i--) {
+              if (deletedSet.has(CHAPTERS[i].num)) {
+                CHAPTERS.splice(i, 1);
+              }
+            }
+          }
+
+          savedChapters.forEach((saved) => {
+            const hydrated = { ...saved, pdfBlobUrl: null };
+            const existingIdx = CHAPTERS.findIndex((c) => c.num === hydrated.num);
+            if (existingIdx >= 0) {
+              CHAPTERS[existingIdx] = { ...CHAPTERS[existingIdx], ...hydrated };
+            } else {
+              CHAPTERS.push(hydrated);
+            }
+          });
+
+          CHAPTERS.sort((a, b) => a.num - b.num);
+        if (isEdit && editingChapterNum !== num) {
+          await markChapterDeletedInDb(editingChapterNum);
+        }
+        await persistChapterToDb(updatedChap);
+
+          if (!CHAPTERS.some((c) => c.num === state.activeChapterNum) && CHAPTERS.length > 0) {
+            state.activeChapterNum = CHAPTERS[CHAPTERS.length - 1].num;
+          }
+        } catch (err) {
+          console.warn('Failed to hydrate chapters from IndexedDB:', err);
+        }
+      }
+
       function getActiveChapter() {
         return CHAPTERS.find((c) => c.num === state.activeChapterNum) || CHAPTERS[CHAPTERS.length - 1];
       }
@@ -1026,6 +1151,7 @@
         const removed = CHAPTERS[idx];
         if (removed.pdfBlobUrl) URL.revokeObjectURL(removed.pdfBlobUrl);
         CHAPTERS.splice(idx, 1);
+        markChapterDeletedInDb(num);
         state.bookmarks.delete(num);
         saveBookmarks();
 
@@ -1374,9 +1500,12 @@
         else if (e.key.toLowerCase() === 'b') document.getElementById('bookmark-btn').click();
       });
 
-      updateHeader();
-      renderChapterList();
-      renderPages();
+      (async function initReader() {
+        await hydrateChaptersFromDb();
+        updateHeader();
+        renderChapterList();
+        renderPages();
+      })();
     })();
   </script>
 

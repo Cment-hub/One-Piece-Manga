@@ -1,1513 +1,224 @@
-<!DOCTYPE html><html lang="en"><head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>One Piece — Interactive Manga Reader</title>
-  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            'parchment': '#F3EBD8',
-            'parchment-card': '#FFFBF2',
-            'parchment-deep': '#E6DAC1',
-            'ink': '#1F1A14',
-            'ink-muted': '#574D40',
-            'border-sepia': '#CFC1A5',
-            'paper': '#FAF5E8',
-            'paper-ink': '#1A1713',
-            'crimson': '#9E2A2B',
-            'crimson-hover': '#7F1D1D',
-            'crimson-light': '#DC2626',
-            'on-crimson': '#FFFFFF',
-            'sea-navy': '#1B3B5A',
-            'sea-navy-hover': '#142C44',
-            'sea-deep': '#10253B',
-            'on-sea': '#FFFFFF',
-            'gold': '#B45309',
-            'gold-bright': '#F59E0B',
-            'gold-soft': '#FEF3C7',
-          },
-          fontFamily: {
-            'display': ['"Cinzel"', 'serif'],
-            'body': ['"Plus Jakarta Sans"', 'sans-serif'],
-            'mono': ['"JetBrains Mono"', 'monospace'],
-            'manga': ['"Bangers"', 'cursive'],
-          },
-          fontSize: {
-            'display-sm': ['20px', { lineHeight: '24px', letterSpacing: '0.04em', fontWeight: '700' }],
-            'title-md': ['16px', { lineHeight: '22px', fontWeight: '700' }],
-            'title-sm': ['14px', { lineHeight: '20px', fontWeight: '600' }],
-            'body-sm': ['13px', { lineHeight: '19px', fontWeight: '400' }],
-            'label-sm': ['12px', { lineHeight: '16px', fontWeight: '600' }],
-            'mono-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
-          },
-          borderRadius: {
-            'sm': '4px',
-            'DEFAULT': '8px',
-            'lg': '12px',
-            'full': '9999px',
-          }
-        }
-      }
-    };
-  </script>
-  <link href="https://fonts.googleapis.com/css2?family=Bangers&amp;family=Cinzel:wght@600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style>
-    .material-symbols-outlined {
-      display: inline-block;
-      width: 1em;
-      height: 1em;
-      line-height: 1 !important;
-      box-sizing: content-box;
-      overflow: hidden;
-      white-space: nowrap;
-      direction: ltr;
-      vertical-align: middle;
-    }
-    [hidden] { display: none !important; }
-    .screentone {
-      background-image: radial-gradient(#1A1713 1px, transparent 1px);
-      background-size: 6px 6px;
-    }
-    .speedlines {
-      background-image: repeating-linear-gradient(
-        -18deg,
-        rgba(26, 23, 19, 0.08) 0px,
-        rgba(26, 23, 19, 0.08) 2px,
-        transparent 2px,
-        transparent 10px
-      );
-    }
-    .manga-scrollbar::-webkit-scrollbar { width: 7px; height: 7px; }
-    .manga-scrollbar::-webkit-scrollbar-track { background: #E6DAC1; }
-    .manga-scrollbar::-webkit-scrollbar-thumb { background: #B8A788; border-radius: 9999px; }
-    .manga-scrollbar::-webkit-scrollbar-thumb:hover { background: #8C7A5B; }
-  </style>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Comic Reader</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #14161c; color: #eee; font: 16px/1.5 system-ui, sans-serif; }
+  header, main { max-width: 820px; margin: auto; padding: 16px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  h1 { font-size: 1.4rem; margin: 0; }
+  button, input { font: inherit; border-radius: 8px; border: 1px solid #3a3f4d; padding: 8px 12px; }
+  input { background: #1d2029; color: #eee; width: 100%; }
+  button { background: #2a2f3b; color: #eee; cursor: pointer; }
+  button.primary { background: #e8a33d; border-color: #e8a33d; color: #111; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  form { display: grid; gap: 8px; background: #1a1d25; padding: 14px; border-radius: 12px; margin-bottom: 16px; }
+  .row { display: flex; gap: 8px; align-items: center; background: #1a1d25; padding: 8px; border-radius: 10px; margin-bottom: 8px; }
+  .row .open { flex: 1; text-align: left; }
+  #pages canvas { display: block; width: 100%; height: auto; margin-bottom: 8px; background: #fff; }
+  #status { color: #e8a33d; min-height: 1.5em; }
+  [hidden] { display: none !important; }
+</style>
 </head>
-<body class="bg-parchment text-ink font-body antialiased selection:bg-crimson selection:text-on-crimson">
-  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
-    <!-- Top Reader Header -->
-    <header class="bg-parchment-card border-b border-border-sepia px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30 shadow-sm">
-      <div class="flex items-center gap-3">
-        <button id="toggle-sidebar-btn" type="button" title="Toggle Chapter Library" class="w-9 h-9 rounded bg-parchment border border-border-sepia hover:bg-parchment-deep flex items-center justify-center text-ink transition-colors">
-          <span class="material-symbols-outlined text-[20px]">menu_book</span>
-        </button>
-        <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-lg bg-crimson text-on-crimson flex items-center justify-center shadow-sm">
-            <span class="material-symbols-outlined text-[20px]">explore</span>
-          </div>
-          <div>
-            <h1 class="font-display text-display-sm text-ink tracking-wide leading-tight">GRAND LINE READER</h1>
-            <p class="text-label-sm text-ink-muted">One Piece Logbook · Ch. 1 – 1134+</p>
-          </div>
-        </div>
-      </div>
-
-      <!-- Active Chapter Breadcrumb & Quick Nav -->
-      <div class="flex items-center gap-2 bg-parchment border border-border-sepia rounded-lg px-2.5 py-1.5">
-        <button id="prev-chap-btn" type="button" title="Previous Chapter" class="w-7 h-7 rounded hover:bg-parchment-deep flex items-center justify-center text-ink-muted hover:text-ink transition-colors">
-          <span class="material-symbols-outlined text-[18px]">chevron_left</span>
-        </button>
-        <div class="px-2 text-center min-w-[180px]">
-          <div class="flex items-center justify-center gap-1.5">
-            <span id="hdr-saga-pill" class="px-1.5 py-0.5 rounded-sm bg-gold-soft text-gold text-[10px] font-bold uppercase tracking-wider">FINAL SAGA</span>
-            <span id="hdr-vol" class="font-mono text-mono-sm text-ink-muted tabular-nums">Vol. 110</span>
-          </div>
-          <p id="hdr-chapter-title" class="text-title-sm text-ink truncate max-w-[260px]">Ch. 1126 — Settling the Score</p>
-        </div>
-        <button id="next-chap-btn" type="button" title="Next Chapter" class="w-7 h-7 rounded hover:bg-parchment-deep flex items-center justify-center text-ink-muted hover:text-ink transition-colors">
-          <span class="material-symbols-outlined text-[18px]">chevron_right</span>
-        </button>
-      </div>
-
-      <!-- Global Reader Actions -->
-      <div class="flex items-center gap-2">
-        <button id="bookmark-btn" type="button" class="px-3 py-1.5 rounded bg-parchment border border-border-sepia hover:bg-parchment-deep text-label-sm text-ink flex items-center gap-1.5 transition-colors">
-          <span id="bookmark-icon" class="material-symbols-outlined text-[17px] text-ink-muted">bookmark</span>
-          <span id="bookmark-label">Bookmark</span>
-        </button>
-        <label class="cursor-pointer px-3 py-1.5 rounded bg-parchment border border-border-sepia hover:bg-parchment-deep text-ink text-label-sm flex items-center gap-1.5 transition-colors">
-          <span class="material-symbols-outlined text-[17px]">photo_library</span>
-          <span>Load Images</span>
-          <input id="local-file-input" type="file" multiple accept="image/*" class="hidden">
-        </label>
-        <button id="open-admin-modal-btn" type="button" class="px-3.5 py-1.5 rounded bg-crimson hover:bg-crimson-hover text-on-crimson text-label-sm flex items-center gap-1.5 shadow-sm transition-colors">
-          <span class="material-symbols-outlined text-[17px]">admin_panel_settings</span>
-          <span>Admin</span>
-        </button>
-      </div>
-    </header>
-
-    <!-- Main Workspace -->
-    <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 items-start">
-      <!-- Left Sidebar: Chapter & Saga Library (stays pinned while scrolling) -->
-      <aside id="chapter-sidebar" class="lg:col-span-4 xl:col-span-3 lg:sticky lg:top-[61px] lg:self-start lg:max-h-[calc(1024px-61px)] bg-parchment-card border-r border-border-sepia flex flex-col" data-stitch-vh="lg:max-h-[calc(1024px-61px)]===lg:max-h-[calc(100vh-61px)]">
-        <!-- Search & Jump -->
-        <div class="p-3.5 border-b border-border-sepia flex flex-col gap-2.5 shrink-0">
-          <div class="relative">
-            <span class="material-symbols-outlined text-[18px] text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
-            <input id="chapter-search" type="text" placeholder="Search chapter # or title (e.g. Gear 5)..." class="w-full pl-9 pr-3 py-1.5 rounded bg-parchment border border-border-sepia text-body-sm text-ink placeholder:text-ink-muted focus:border-crimson focus:ring-0">
-          </div>
-
-          <!-- Saga Filter Pills -->
-          <div id="saga-filters" class="flex flex-wrap gap-1.5">
-            <button type="button" data-saga="all" class="saga-pill px-2 py-1 rounded-sm text-[11px] font-semibold bg-sea-navy text-on-sea">All Sagas</button>
-            <button type="button" data-saga="east-blue" class="saga-pill px-2 py-1 rounded-sm text-[11px] font-semibold bg-parchment text-ink-muted hover:text-ink border border-border-sepia">East Blue</button>
-            <button type="button" data-saga="arabasta" class="saga-pill px-2 py-1 rounded-sm text-[11px] font-semibold bg-parchment text-ink-muted hover:text-ink border border-border-sepia">Arabasta</button>
-            <button type="button" data-saga="water7" class="saga-pill px-2 py-1 rounded-sm text-[11px] font-semibold bg-parchment text-ink-muted hover:text-ink border border-border-sepia">Water 7</button>
-            <button type="button" data-saga="summit" class="saga-pill px-2 py-1 rounded-sm text-[11px] font-semibold bg-parchment text-ink-muted hover:text-ink border border-border-sepia">Summit War</button>
-            <button type="button" data-saga="wano" class="saga-pill px-2 py-1 rounded-sm text-[11px] font-semibold bg-parchment text-ink-muted hover:text-ink border border-border-sepia">Wano</button>
-            <button type="button" data-saga="final" class="saga-pill px-2 py-1 rounded-sm text-[11px] font-semibold bg-parchment text-ink-muted hover:text-ink border border-border-sepia">Final Saga</button>
-          </div>
-        </div>
-
-        <!-- Chapter List Header -->
-        <div class="px-3.5 py-2 bg-parchment border-b border-border-sepia flex items-center justify-between text-[11px] font-mono text-ink-muted uppercase tracking-wider shrink-0">
-          <span id="chapter-count-label">15 Chapters</span>
-          <button id="filter-bookmarked-btn" type="button" class="hover:text-crimson flex items-center gap-1 transition-colors">
-            <span class="material-symbols-outlined text-[14px]">bookmarks</span>
-            <span>Saved</span>
-          </button>
-        </div>
-
-        <!-- Scrollable Chapter List -->
-        <div id="chapter-list" class="flex-1 min-h-0 overflow-y-auto p-2.5 flex flex-col gap-1.5 manga-scrollbar"></div>
-
-        <!-- Local Files Status Footer -->
-        <div class="p-3 border-t border-border-sepia bg-parchment flex items-center justify-between gap-2 shrink-0">
-          <div class="min-w-0">
-            <p class="text-label-sm text-ink truncate" id="source-mode-title">Interactive Preview Deck</p>
-            <p class="text-[11px] text-ink-muted truncate" id="source-mode-sub">Upload a PDF or drop chapter images to read</p>
-          </div>
-          <button id="clear-local-btn" type="button" hidden class="px-2 py-1 rounded bg-parchment-deep text-[11px] font-semibold text-ink hover:text-crimson">Reset</button>
-        </div>
-      </aside>
-
-      <!-- Main Reader Stage -->
-      <main id="reader-main" class="lg:col-span-8 xl:col-span-9 flex flex-col bg-sea-deep relative min-h-[calc(1024px-61px)]" data-stitch-vh="min-h-[calc(1024px-61px)]===min-h-[calc(100vh-61px)]">
-        <!-- Reader Toolbar -->
-        <div class="bg-parchment border-b border-border-sepia px-4 py-2 flex flex-wrap items-center justify-between gap-2.5">
-          <!-- Reading Mode Switcher -->
-          <div class="flex items-center gap-1 bg-parchment-card p-1 rounded border border-border-sepia">
-            <button type="button" data-mode="rtl" class="mode-btn px-2.5 py-1 rounded-sm text-label-sm bg-sea-navy text-on-sea flex items-center gap-1">
-              <span class="material-symbols-outlined text-[15px]">auto_stories</span>
-              <span>RTL Single</span>
-            </button>
-            <button type="button" data-mode="spread" class="mode-btn px-2.5 py-1 rounded-sm text-label-sm text-ink-muted hover:text-ink flex items-center gap-1">
-              <span class="material-symbols-outlined text-[15px]">chrome_reader_mode</span>
-              <span>2-Page Spread</span>
-            </button>
-            <button type="button" data-mode="vertical" class="mode-btn px-2.5 py-1 rounded-sm text-label-sm text-ink-muted hover:text-ink flex items-center gap-1">
-              <span class="material-symbols-outlined text-[15px]">view_agenda</span>
-              <span>Vertical Scroll</span>
-            </button>
-          </div>
-
-          <!-- Zoom & Backdrop Controls -->
-          <div class="flex items-center gap-2">
-            <div class="flex items-center gap-1 bg-parchment-card px-2 py-1 rounded border border-border-sepia">
-              <button id="zoom-out-btn" type="button" class="w-6 h-6 rounded hover:bg-parchment-deep flex items-center justify-center text-ink-muted hover:text-ink">
-                <span class="material-symbols-outlined text-[16px]">remove</span>
-              </button>
-              <span id="zoom-label" class="font-mono text-mono-sm text-ink w-11 text-center tabular-nums">100%</span>
-              <button id="zoom-in-btn" type="button" class="w-6 h-6 rounded hover:bg-parchment-deep flex items-center justify-center text-ink-muted hover:text-ink">
-                <span class="material-symbols-outlined text-[16px]">add</span>
-              </button>
-            </div>
-
-            <button id="paper-tone-btn" type="button" title="Toggle Backdrop Tone" class="px-2.5 py-1.5 rounded bg-parchment-card border border-border-sepia hover:bg-parchment-deep text-label-sm text-ink flex items-center gap-1.5">
-              <span class="material-symbols-outlined text-[16px]">contrast</span>
-              <span id="paper-tone-label">Grand Line Sea</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Page Canvas Area (also supports Drag & Drop of local chapter images or PDF) -->
-        <div id="reader-stage" class="flex-1 overflow-y-auto p-4 lg:p-8 flex flex-col items-center justify-start gap-6 manga-scrollbar relative bg-sea-deep">
-          <!-- Page Render Container -->
-          <div id="page-viewport" class="w-full flex flex-col items-center justify-center gap-6 transition-transform origin-top"></div>
-        </div>
-
-        <!-- Bottom Page Scrubber & Keyboard Hint -->
-        <div class="bg-parchment-card border-t border-border-sepia px-4 lg:px-6 py-2.5 flex flex-wrap items-center justify-between gap-4">
-          <div class="flex items-center gap-2">
-            <button id="prev-page-btn" type="button" class="px-3 py-1.5 rounded bg-parchment border border-border-sepia hover:bg-parchment-deep text-label-sm text-ink flex items-center gap-1">
-              <span class="material-symbols-outlined text-[16px]">arrow_back</span>
-              <span id="prev-page-label">Next (RTL)</span>
-            </button>
-          </div>
-
-          <div class="flex-1 min-w-[200px] max-w-md flex items-center gap-3">
-            <span id="page-counter" class="font-mono text-mono-sm text-ink tabular-nums whitespace-nowrap">Page 1 / 5</span>
-            <input id="page-scrubber" type="range" min="1" max="5" value="1" class="w-full accent-crimson cursor-pointer">
-          </div>
-
-          <div class="flex items-center gap-3">
-            <span class="hidden md:inline-block font-mono text-[11px] text-ink-muted">Keys: ← / → Turn Page · B Bookmark</span>
-            <button id="next-page-btn" type="button" class="px-3 py-1.5 rounded bg-crimson hover:bg-crimson-hover text-on-crimson text-label-sm flex items-center gap-1">
-              <span id="next-page-label">Prev (RTL)</span>
-              <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
-            </button>
-          </div>
-        </div>
-      </main>
-    </div>
-  </div>
-
-  <!-- Admin Section Modal (Password Protected: Add, Edit, Delete Chapters) -->
-  <div id="admin-upload-modal" hidden class="fixed inset-0 z-50 bg-ink/60 flex items-center justify-center p-4">
-    <div class="w-full max-w-2xl bg-parchment-card border-2 border-border-sepia rounded-lg shadow-2xl overflow-hidden">
-      <div class="bg-sea-navy text-on-sea px-5 py-3.5 flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <span class="material-symbols-outlined text-[20px] text-gold-bright">admin_panel_settings</span>
-          <h2 class="font-display text-title-md tracking-wide">ADMIN SECTION · CHAPTER MANAGER</h2>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <button id="lock-admin-btn" type="button" hidden title="Lock Admin Session" class="px-2 py-1 rounded bg-sea-navy-hover text-[11px] font-semibold text-gold-bright flex items-center gap-1">
-            <span class="material-symbols-outlined text-[14px]">lock</span>
-            <span>Lock</span>
-          </button>
-          <button id="close-admin-modal-btn" type="button" class="w-8 h-8 rounded hover:bg-sea-navy-hover flex items-center justify-center text-on-sea">
-            <span class="material-symbols-outlined text-[20px]">close</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Step 1: Admin Password Gate -->
-      <form id="admin-auth-form" class="p-6 flex flex-col gap-4">
-        <div class="flex items-start gap-3 bg-parchment border border-border-sepia rounded-lg p-3.5">
-          <span class="material-symbols-outlined text-[22px] text-crimson shrink-0 mt-0.5">shield_lock</span>
-          <div>
-            <p class="text-title-sm text-ink">Admin Authentication Required</p>
-            <p class="text-body-sm text-ink-muted">Enter the Grand Line admin password to add, edit, or delete manga chapters.</p>
-          </div>
-        </div>
-
-        <div>
-          <label for="adm-password-input" class="block text-label-sm text-ink mb-1">Admin Password</label>
-          <div class="relative">
-            <input id="adm-password-input" type="password" placeholder="Enter admin password..." required class="w-full rounded bg-parchment border border-border-sepia pl-3 pr-10 py-2 text-body-sm text-ink font-mono focus:border-crimson focus:ring-0">
-            <button id="toggle-adm-pw-btn" type="button" title="Show/Hide Password" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink">
-              <span id="toggle-adm-pw-icon" class="material-symbols-outlined text-[18px]">visibility</span>
-            </button>
-          </div>
-        </div>
-
-        <p id="adm-auth-error" hidden class="text-label-sm text-crimson bg-crimson/10 border border-crimson/30 rounded px-3 py-2"></p>
-
-        <div class="flex items-center justify-end gap-2 pt-2 border-t border-border-sepia">
-          <button id="cancel-auth-modal-btn" type="button" class="px-4 py-2 rounded bg-parchment border border-border-sepia hover:bg-parchment-deep text-label-sm text-ink">Cancel</button>
-          <button type="submit" class="px-4 py-2 rounded bg-sea-navy hover:bg-sea-navy-hover text-on-sea text-label-sm flex items-center gap-1.5 shadow-sm">
-            <span class="material-symbols-outlined text-[17px]">lock_open</span>
-            <span>Unlock Admin</span>
-          </button>
-        </div>
-      </form>
-
-      <!-- Step 2: Admin Workspace (Manage Chapters + Add/Edit Form) -->
-      <div id="admin-workspace" hidden class="flex flex-col">
-        <!-- Admin Sub-Navigation -->
-        <div class="px-5 py-2.5 bg-parchment border-b border-border-sepia flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5">
-            <button id="adm-tab-manage" type="button" class="px-3 py-1.5 rounded text-label-sm bg-sea-navy text-on-sea flex items-center gap-1.5">
-              <span class="material-symbols-outlined text-[16px]">list_alt</span>
-              <span>All Chapters</span>
-            </button>
-            <button id="adm-tab-form" type="button" class="px-3 py-1.5 rounded text-label-sm bg-parchment-card border border-border-sepia text-ink hover:bg-parchment-deep flex items-center gap-1.5">
-              <span class="material-symbols-outlined text-[16px]">add_circle</span>
-              <span id="adm-tab-form-label">Add Chapter (PDF)</span>
-            </button>
-          </div>
-          <span id="adm-status-pill" class="text-[11px] font-mono text-ink-muted"></span>
-        </div>
-
-        <!-- View A: Manage Chapters (Search, Edit, Delete) -->
-        <div id="admin-manage-view" class="p-5 flex flex-col gap-3">
-          <div class="flex items-center gap-2">
-            <div class="relative flex-1">
-              <span class="material-symbols-outlined text-[18px] text-ink-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">search</span>
-              <input id="adm-manage-search" type="text" placeholder="Filter chapters by # or title..." class="w-full pl-9 pr-3 py-1.5 rounded bg-parchment border border-border-sepia text-body-sm text-ink placeholder:text-ink-muted focus:border-crimson focus:ring-0">
-            </div>
-            <button id="adm-new-chap-btn" type="button" class="px-3 py-1.5 rounded bg-crimson hover:bg-crimson-hover text-on-crimson text-label-sm flex items-center gap-1 shrink-0">
-              <span class="material-symbols-outlined text-[16px]">add</span>
-              <span>New Chapter</span>
-            </button>
-          </div>
-
-          <div id="adm-chapter-table" class="max-h-[360px] overflow-y-auto border border-border-sepia rounded-lg divide-y divide-border-sepia bg-parchment manga-scrollbar"></div>
-        </div>
-
-        <!-- View B: Add / Edit Chapter Form -->
-        <form id="admin-pdf-form" hidden class="p-5 flex flex-col gap-3.5">
-          <div class="flex items-center justify-between">
-            <h3 id="adm-form-heading" class="text-title-sm text-ink">Add New Chapter (PDF)</h3>
-            <button id="adm-back-to-list-btn" type="button" class="text-label-sm text-sea-navy hover:underline flex items-center gap-1">
-              <span class="material-symbols-outlined text-[15px]">arrow_back</span>
-              <span>Back to All Chapters</span>
-            </button>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label for="adm-chap-num" class="block text-label-sm text-ink mb-1">Chapter Number</label>
-              <input id="adm-chap-num" type="number" min="1" value="1135" required class="w-full rounded bg-parchment border border-border-sepia px-3 py-1.5 text-body-sm text-ink font-mono focus:border-crimson focus:ring-0">
-            </div>
-            <div>
-              <label for="adm-vol-num" class="block text-label-sm text-ink mb-1">Volume</label>
-              <input id="adm-vol-num" type="number" min="1" value="111" required class="w-full rounded bg-parchment border border-border-sepia px-3 py-1.5 text-body-sm text-ink font-mono focus:border-crimson focus:ring-0">
-            </div>
-          </div>
-
-          <div>
-            <label for="adm-chap-title" class="block text-label-sm text-ink mb-1">Chapter Title</label>
-            <input id="adm-chap-title" type="text" placeholder="e.g. Friends of Elbaph" required class="w-full rounded bg-parchment border border-border-sepia px-3 py-1.5 text-body-sm text-ink placeholder:text-ink-muted focus:border-crimson focus:ring-0">
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label for="adm-saga" class="block text-label-sm text-ink mb-1">Saga</label>
-              <select id="adm-saga" class="w-full rounded bg-parchment border border-border-sepia px-3 py-1.5 text-body-sm text-ink focus:border-crimson focus:ring-0">
-                <option value="final">Final Saga</option>
-                <option value="wano">Wano Country</option>
-                <option value="summit">Summit War</option>
-                <option value="water7">Water 7</option>
-                <option value="arabasta">Arabasta</option>
-                <option value="east-blue">East Blue</option>
-              </select>
-            </div>
-            <div>
-              <label for="adm-arc" class="block text-label-sm text-ink mb-1">Story Arc</label>
-              <input id="adm-arc" type="text" value="Elbaph Arc" required class="w-full rounded bg-parchment border border-border-sepia px-3 py-1.5 text-body-sm text-ink focus:border-crimson focus:ring-0">
-            </div>
-          </div>
-
-          <div>
-            <label for="adm-summary" class="block text-label-sm text-ink mb-1">Chapter Summary</label>
-            <textarea id="adm-summary" rows="2" placeholder="Brief synopsis of the chapter..." class="w-full rounded bg-parchment border border-border-sepia px-3 py-1.5 text-body-sm text-ink placeholder:text-ink-muted focus:border-crimson focus:ring-0"></textarea>
-          </div>
-
-          <div>
-            <label class="block text-label-sm text-ink mb-1">Chapter PDF File <span id="adm-pdf-optional-hint" class="font-normal text-ink-muted">(required for new PDF upload)</span></label>
-            <label id="adm-dropzone" class="cursor-pointer border-2 border-dashed border-border-sepia hover:border-crimson bg-parchment rounded-lg p-4 flex flex-col items-center justify-center text-center gap-1 transition-colors">
-              <span class="material-symbols-outlined text-[24px] text-crimson">picture_as_pdf</span>
-              <span id="adm-file-name" class="text-title-sm text-ink">Click to select a PDF file or drag &amp; drop</span>
-              <span id="adm-file-meta" class="text-[11px] font-mono text-ink-muted">Supports multi-page manga chapter PDFs</span>
-              <input id="admin-pdf-input" type="file" accept="application/pdf,.pdf" class="hidden">
-            </label>
-          </div>
-
-          <p id="adm-error" hidden class="text-label-sm text-crimson bg-crimson/10 border border-crimson/30 rounded px-3 py-2"></p>
-
-          <div class="flex items-center justify-end gap-2 pt-2 border-t border-border-sepia">
-            <button id="cancel-admin-modal-btn" type="button" class="px-4 py-2 rounded bg-parchment border border-border-sepia hover:bg-parchment-deep text-label-sm text-ink">Cancel</button>
-            <button id="publish-pdf-btn" type="submit" class="px-4 py-2 rounded bg-crimson hover:bg-crimson-hover text-on-crimson text-label-sm flex items-center gap-1.5 shadow-sm">
-              <span class="material-symbols-outlined text-[17px]">save</span>
-              <span>Publish Chapter</span>
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    (function () {
-      const CHAPTERS = [
-        {
-          num: 1, vol: 1, saga: 'east-blue', sagaLabel: 'EAST BLUE',
-          title: 'Romance Dawn — The Dawn of the Adventure',
-          arc: 'Romance Dawn Arc', pages: 53,
-          summary: 'Young Monkey D. Luffy eats the Gomu Gomu no Mi, receives Shanks’s Straw Hat, and sets sail from Foosha Village to become King of the Pirates.',
-          panels: [
-            { sfx: 'DON!!', speaker: 'SHANKS', line: 'I’m entrusting this hat to you. It’s precious to me. Come bring it back to me someday, once you’ve become a great pirate!', scene: 'Foosha Village Dock · East Blue' },
-            { sfx: 'GOMU GOMU!!', speaker: 'LUFFY', line: 'I’m gonna be King of the Pirates!!', scene: 'Out on the Open Sea · Barrel Boat' }
-          ]
-        },
-        {
-          num: 96, vol: 11, saga: 'east-blue', sagaLabel: 'EAST BLUE',
-          title: 'The Meanest Man in the East',
-          arc: 'Arlong Park Arc', pages: 19,
-          summary: 'Nami’s tears break the silence; Luffy places his Straw Hat on her head and marches with Zoro, Sanji, and Usopp toward Arlong Park.',
-          panels: [
-            { sfx: 'STOMP...', speaker: 'NAMI', line: 'Luffy... help me.', scene: 'Cocoyashi Village · Tangerine Grove' },
-            { sfx: 'DOOON!!', speaker: 'LUFFY', line: 'OF COURSE I WILL!!', scene: 'Road to Arlong Park' }
-          ]
-        },
-        {
-          num: 100, vol: 12, saga: 'east-blue', sagaLabel: 'EAST BLUE',
-          title: 'The Legend Begins',
-          arc: 'Loguetown Arc', pages: 21,
-          summary: 'At the town of the beginning and the end, Luffy smiles on Roger’s execution platform before lightning strikes and the crew heads for Reverse Mountain.',
-          panels: [
-            { sfx: 'CRACKLE!!', speaker: 'MONKEY D. DRAGON', line: 'A pirate? That’s fine too.', scene: 'Loguetown Plaza · Stormfront' },
-            { sfx: 'ROAR!!', speaker: 'STRAW HATS', line: 'To the Grand Line!!', scene: 'Entering Reverse Mountain' }
-          ]
-        },
-        {
-          num: 216, vol: 23, saga: 'arabasta', sagaLabel: 'ARABASTA',
-          title: 'Vivi’s Adventure',
-          arc: 'Arabasta Arc', pages: 19,
-          summary: 'With the Marines watching the coastline, the Straw Hats silently raise their left arms to show the X mark of eternal comradeship.',
-          panels: [
-            { sfx: 'SILENCE...', speaker: 'VIVI', line: 'If we ever meet again, will you still call me your friend?!', scene: 'Arabasta Coastline' },
-            { sfx: 'DON!!', speaker: 'STRAW HAT CREW', line: '(Raised left arms bearing the X mark)', scene: 'Going Merry · Sailing Off' }
-          ]
-        },
-        {
-          num: 398, vol: 41, saga: 'water7', sagaLabel: 'WATER 7',
-          title: 'Declaration of War',
-          arc: 'Enies Lobby Arc', pages: 19,
-          summary: 'Standing across the chasm at the Tower of Law, Sogeking shoots down the World Government flag so Nico Robin can shout her will to live.',
-          panels: [
-            { sfx: 'FLAME!!', speaker: 'LUFFY', line: 'Sogeking... shoot down that flag.', scene: 'Enies Lobby · Courthouse Roof' },
-            { sfx: 'WAIL!!', speaker: 'NICO ROBIN', line: 'I WANT TO LIVE!! TAKE ME OUT TO SEA WITH YOU!!', scene: 'Tower of Law Balcony' }
-          ]
-        },
-        {
-          num: 430, vol: 45, saga: 'water7', sagaLabel: 'WATER 7',
-          title: 'A Light Snow of Reminiscence',
-          arc: 'Post-Enies Lobby', pages: 19,
-          summary: 'After carrying the crew out of the Buster Call, the Going Merry’s keel breaks and the Straw Hats give their beloved ship a Viking farewell.',
-          panels: [
-            { sfx: 'SNOW...', speaker: 'GOING MERRY', line: 'Thank you for taking such good care of me up until now. I was really happy.', scene: 'Mist-Covered Sea' },
-            { sfx: 'CRACKLE...', speaker: 'LUFFY', line: 'Merry!! The sea floor is dark and lonely... we’ll watch you go!', scene: 'Farewell at Sea' }
-          ]
-        },
-        {
-          num: 485, vol: 50, saga: 'water7', sagaLabel: 'THRILLER BARK',
-          title: 'Straw Hat Crew: Pirate Hunter Zoro',
-          arc: 'Thriller Bark Arc', pages: 19,
-          summary: 'To save an unconscious Luffy from Bartholomew Kuma, Roronoa Zoro absorbs all of Luffy’s pain and fatigue without uttering a word.',
-          panels: [
-            { sfx: 'THUD...', speaker: 'SANJI', line: 'What happened here?! Where did all that blood come from?!', scene: 'Thriller Bark Ruins' },
-            { sfx: 'STAND...', speaker: 'ZORO', line: 'Nothing... happened.', scene: 'Dawn Over Florian Triangle' }
-          ]
-        },
-        {
-          num: 574, vol: 59, saga: 'summit', sagaLabel: 'SUMMIT WAR',
-          title: 'The Death of Portgas D. Ace',
-          arc: 'Marineford Arc', pages: 17,
-          summary: 'Shielding Luffy from Admiral Akainu’s magma fist, Ace smiles one last time and thanks everyone for loving him.',
-          panels: [
-            { sfx: 'SHATTER...', speaker: 'PORTGAS D. ACE', line: 'Thank you... for loving someone like me!!', scene: 'Marineford Ice Bay' },
-            { sfx: 'SILENCE', speaker: 'LUFFY', line: 'ACEEEE!!', scene: 'Collapse in the Plaza' }
-          ]
-        },
-        {
-          num: 597, vol: 61, saga: 'summit', sagaLabel: 'SUMMIT WAR',
-          title: '3D2Y',
-          arc: 'Post-War Arc', pages: 19,
-          summary: 'From Rusukaina, Rayleigh begins Luffy’s two-year Haki training as the Straw Hats decode the 3D2Y message around the world.',
-          panels: [
-            { sfx: 'FLASH!!', speaker: 'RAYLEIGH', line: 'Observation, Armament, and Conqueror’s Haki—two years starts today.', scene: 'Rusukaina Island' },
-            { sfx: 'DOOON!!', speaker: 'LUFFY', line: 'In two years... at Sabaody!!', scene: 'Sacred Hat on the Boulder' }
-          ]
-        },
-        {
-          num: 816, vol: 82, saga: 'wano', sagaLabel: 'ZOU',
-          title: 'Dog vs. Cat',
-          arc: 'Zou Arc', pages: 17,
-          summary: 'Inuarashi and Nekomamushi reveal the Mink Tribe’s secret loyalty: "Raizo is safe," unveiling the first crimson Road Poneglyph.',
-          panels: [
-            { sfx: 'GASP!!', speaker: 'KIN’EMON', line: 'Raizo-dono... is alive?!', scene: 'Whale Tree Sanctuary' },
-            { sfx: 'DON!!', speaker: 'ROBIN', line: 'A red stone... one of the four Road Poneglyphs!', scene: 'Hidden Chamber Inside Zunesha' }
-          ]
-        },
-        {
-          num: 1000, vol: 99, saga: 'wano', sagaLabel: 'WANO',
-          title: 'Straw Hat Luffy',
-          arc: 'Wano Country · Onigashima', pages: 17,
-          summary: 'Walking straight past Kaido and Big Mom to tend to Kin’emon, Luffy unleashes Red Roc and declares he will surpass both Emperors.',
-          panels: [
-            { sfx: 'BLAZE!!', speaker: 'LUFFY', line: 'Gomu Gomu no... RED ROC!!', scene: 'Onigashima Skull Dome Roof' },
-            { sfx: 'DOOON!!', speaker: 'LUFFY', line: 'I am Monkey D. Luffy! The man who will surpass you both and become King of the Pirates!', scene: 'Rooftop Confrontation' }
-          ]
-        },
-        {
-          num: 1044, vol: 103, saga: 'wano', sagaLabel: 'WANO',
-          title: 'Warrior of Liberation',
-          arc: 'Wano Country · Onigashima', pages: 17,
-          summary: 'As the Drums of Liberation echo across Onigashima, Luffy awakens Gear 5—the mythical Hito Hito no Mi, Model: Nika.',
-          panels: [
-            { sfx: 'DOOM-DUT-DA-DA!!', speaker: 'ZUNESHA', line: 'I hear it... the Drums of Liberation! Joy Boy has returned!', scene: 'Skies Above Wano' },
-            { sfx: 'HAHAHA!!', speaker: 'LUFFY (GEAR 5)', line: 'This is my peak!! This is... GEAR FIFTH!!', scene: 'Full Moon Over Onigashima' }
-          ]
-        },
-        {
-          num: 1113, vol: 109, saga: 'final', sagaLabel: 'FINAL SAGA',
-          title: 'Stalemate',
-          arc: 'Egghead Island Arc', pages: 17,
-          summary: 'Vegapunk’s pre-recorded broadcast shocks the entire world with a chilling prophecy: the world is going to sink into the sea.',
-          panels: [
-            { sfx: 'STATIC...', speaker: 'DR. VEGAPUNK', line: 'Listen well, people of the world—this world will sink into the ocean!!', scene: 'Punk Records Broadcast' },
-            { sfx: 'CLANG!!', speaker: 'FIVE ELDERS', line: 'Find the Den Den Mushi and silence it immediately!', scene: 'Egghead Labophase' }
-          ]
-        },
-        {
-          num: 1126, vol: 110, saga: 'final', sagaLabel: 'FINAL SAGA',
-          title: 'Settling the Score',
-          arc: 'Elbaph Arc', pages: 17,
-          summary: 'Celebrating their escape with Dorry and Brogy’s Giant Warrior Pirates, the Thousand Sunny vanishes in the fog toward Elbaph.',
-          panels: [
-            { sfx: 'KANPAI!!', speaker: 'DORRY & BROGY', line: 'To the Warriors of Elbaph and the Straw Hat Pirates!', scene: 'Great Eirik · Open Sea' },
-            { sfx: 'WHOOSH...', speaker: 'NAMI', line: 'Wait... where are Luffy, Zoro, Sanji, and the Sunny?!', scene: 'Mysterious Mist' }
-          ]
-        },
-        {
-          num: 1134, vol: 111, saga: 'final', sagaLabel: 'FINAL SAGA',
-          title: 'Owl Library',
-          arc: 'Elbaph Arc', pages: 17,
-          summary: 'In the giant Owl Library beneath Yggdrasil, Robin reunites with Jaguar D. Saul as mysterious cloaked figures appear in Aurust Castle.',
-          panels: [
-            { sfx: 'DERESHI!!', speaker: 'JAGUAR D. SAUL', line: 'Look how much you’ve grown, Robin! You found your friends!', scene: 'Elbaph · Owl Library' },
-            { sfx: 'WHOOSH...', speaker: 'MYSTERY', line: 'A summoning circle inside the throne room of Elbaph...', scene: 'Aurust Castle' }
-          ]
-        }
-      ];
-
-      const state = {
-        activeChapterNum: 1126,
-        pageIndex: 0,
-        mode: 'rtl', // 'rtl' | 'spread' | 'vertical'
-        zoom: 100,
-        paperLight: false,
-        sagaFilter: 'all',
-        search: '',
-        onlySaved: false,
-        bookmarks: new Set([1000, 1044, 1126]),
-        localPages: [] // { name, url }
-      };
-
-      try {
-        const saved = localStorage.getItem('op_reader_bookmarks');
-        if (saved) state.bookmarks = new Set(JSON.parse(saved));
-      } catch (e) {}
-
-      function saveBookmarks() {
-        try {
-          localStorage.setItem('op_reader_bookmarks', JSON.stringify([...state.bookmarks]));
-        } catch (e) {}
-      }
-
-      const DB_NAME = 'op_reader_db_v1';
-      const DB_VERSION = 1;
-      const STORE_CHAPTERS = 'chapters';
-      const STORE_DELETED = 'deleted_chapters';
-
-      function openReaderDb() {
-        return new Promise((resolve, reject) => {
-          if (!('indexedDB' in window)) {
-            resolve(null);
-            return;
-          }
-          const req = indexedDB.open(DB_NAME, DB_VERSION);
-          req.onupgradeneeded = () => {
-            const db = req.result;
-            if (!db.objectStoreNames.contains(STORE_CHAPTERS)) {
-              db.createObjectStore(STORE_CHAPTERS, { keyPath: 'num' });
-            }
-            if (!db.objectStoreNames.contains(STORE_DELETED)) {
-              db.createObjectStore(STORE_DELETED, { keyPath: 'num' });
-            }
-          };
-          req.onsuccess = () => resolve(req.result);
-          req.onerror = () => reject(req.error);
-        });
-      }
-
-      async function persistChapterToDb(chap) {
-        try {
-          const db = await openReaderDb();
-          if (!db) return;
-          const record = {
-            num: chap.num,
-            vol: chap.vol,
-            saga: chap.saga,
-            sagaLabel: chap.sagaLabel,
-            title: chap.title,
-            arc: chap.arc,
-            pages: chap.pages,
-            summary: chap.summary,
-            isPdf: Boolean(chap.isPdf),
-            pdfFileName: chap.pdfFileName || null,
-            pdfPages: Array.isArray(chap.pdfPages) ? chap.pdfPages : null,
-            panels: chap.panels
-          };
-          await new Promise((resolve, reject) => {
-            const tx = db.transaction([STORE_CHAPTERS, STORE_DELETED], 'readwrite');
-            tx.objectStore(STORE_CHAPTERS).put(record);
-            tx.objectStore(STORE_DELETED).delete(chap.num);
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error);
-          });
-        } catch (err) {
-          console.warn('Failed to save chapter to IndexedDB:', err);
-        }
-      }
-
-      async function markChapterDeletedInDb(num) {
-        try {
-          const db = await openReaderDb();
-          if (!db) return;
-          await new Promise((resolve, reject) => {
-            const tx = db.transaction([STORE_CHAPTERS, STORE_DELETED], 'readwrite');
-            tx.objectStore(STORE_CHAPTERS).delete(num);
-            tx.objectStore(STORE_DELETED).put({ num });
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error);
-          });
-        } catch (err) {
-          console.warn('Failed to record deleted chapter in IndexedDB:', err);
-        }
-      }
-
-      async function hydrateChaptersFromDb() {
-        try {
-          const db = await openReaderDb();
-          if (!db) return;
-
-          const [savedChapters, deletedRows] = await Promise.all([
-            new Promise((resolve, reject) => {
-              const tx = db.transaction(STORE_CHAPTERS, 'readonly');
-              const req = tx.objectStore(STORE_CHAPTERS).getAll();
-              req.onsuccess = () => resolve(req.result || []);
-              req.onerror = () => reject(req.error);
-            }),
-            new Promise((resolve, reject) => {
-              const tx = db.transaction(STORE_DELETED, 'readonly');
-              const req = tx.objectStore(STORE_DELETED).getAll();
-              req.onsuccess = () => resolve(req.result || []);
-              req.onerror = () => reject(req.error);
-            })
-          ]);
-
-          const deletedSet = new Set(deletedRows.map((r) => r.num));
-          if (deletedSet.size > 0) {
-            for (let i = CHAPTERS.length - 1; i >= 0; i--) {
-              if (deletedSet.has(CHAPTERS[i].num)) {
-                CHAPTERS.splice(i, 1);
-              }
-            }
-          }
-
-          savedChapters.forEach((saved) => {
-            const hydrated = { ...saved, pdfBlobUrl: null };
-            const existingIdx = CHAPTERS.findIndex((c) => c.num === hydrated.num);
-            if (existingIdx >= 0) {
-              CHAPTERS[existingIdx] = { ...CHAPTERS[existingIdx], ...hydrated };
-            } else {
-              CHAPTERS.push(hydrated);
-            }
-          });
-
-          CHAPTERS.sort((a, b) => a.num - b.num);
-        if (isEdit && editingChapterNum !== num) {
-          await markChapterDeletedInDb(editingChapterNum);
-        }
-        await persistChapterToDb(updatedChap);
-
-          if (!CHAPTERS.some((c) => c.num === state.activeChapterNum) && CHAPTERS.length > 0) {
-            state.activeChapterNum = CHAPTERS[CHAPTERS.length - 1].num;
-          }
-        } catch (err) {
-          console.warn('Failed to hydrate chapters from IndexedDB:', err);
-        }
-      }
-
-      function getActiveChapter() {
-        return CHAPTERS.find((c) => c.num === state.activeChapterNum) || CHAPTERS[CHAPTERS.length - 1];
-      }
-
-      function getPageCount() {
-        const chap = getActiveChapter();
-        if (state.localPages.length > 0) return state.localPages.length;
-        if (chap.pdfPages && chap.pdfPages.length > 0) return chap.pdfPages.length;
-        if (chap.pdfBlobUrl) return 1;
-        return 5; // 5 rich interactive preview pages per chapter
-      }
-
-      function renderChapterList() {
-        const listEl = document.getElementById('chapter-list');
-        const q = state.search.trim().toLowerCase();
-        const filtered = CHAPTERS.filter((c) => {
-          if (state.sagaFilter !== 'all' && c.saga !== state.sagaFilter) return false;
-          if (state.onlySaved && !state.bookmarks.has(c.num)) return false;
-          if (q) {
-            const hay = `${c.num} ${c.title} ${c.arc} ${c.sagaLabel}`.toLowerCase();
-            if (!hay.includes(q)) return false;
-          }
-          return true;
-        });
-
-        document.getElementById('chapter-count-label').textContent = `${filtered.length} Chapters`;
-        listEl.innerHTML = '';
-
-        if (filtered.length === 0) {
-          listEl.innerHTML = '<div class="p-6 text-center text-body-sm text-ink-muted">No chapters match that filter.</div>';
-          return;
-        }
-
-        filtered.forEach((c) => {
-          const isActive = c.num === state.activeChapterNum;
-          const isSaved = state.bookmarks.has(c.num);
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = `w-full text-left p-2.5 rounded border transition-colors flex items-start justify-between gap-2 ${
-            isActive
-              ? 'bg-crimson/10 border-crimson text-ink shadow-sm'
-              : 'bg-parchment border-border-sepia text-ink hover:bg-parchment-deep'
-          }`;
-          btn.innerHTML = `
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5 mb-0.5">
-                <span class="font-mono text-mono-sm font-semibold text-crimson tabular-nums">Ch. ${c.num}</span>
-                <span class="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-sm bg-parchment-card border border-border-sepia text-ink-muted">${c.sagaLabel}</span>
-                ${c.isPdf ? '<span class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-sm bg-sea-navy text-on-sea">PDF</span>' : ''}
-              </div>
-              <p class="text-title-sm text-ink truncate">${c.title}</p>
-              <p class="text-[11px] text-ink-muted truncate">${c.arc} · ${c.pages}p</p>
-            </div>
-            ${isSaved ? '<span class="material-symbols-outlined text-[16px] text-gold shrink-0" style="font-variation-settings:\'FILL\' 1;">bookmark</span>' : ''}
-          `;
-          btn.addEventListener('click', () => selectChapter(c.num));
-          listEl.appendChild(btn);
-        });
-      }
-
-      function buildSampleMangaPage(chap, pageNum, total) {
-        const panelA = chap.panels[0];
-        const panelB = chap.panels[1];
-        const pageWrap = document.createElement('article');
-        pageWrap.className = 'w-full max-w-[680px] bg-paper text-paper-ink rounded-sm shadow-2xl border-4 border-paper-ink p-4 sm:p-6 flex flex-col gap-3 select-none';
-
-        if (pageNum === 1) {
-          pageWrap.innerHTML = `
-            <div class="flex items-center justify-between border-b-2 border-paper-ink pb-2">
-              <span class="font-mono text-[11px] font-bold tracking-widest uppercase">WEEKLY SHONEN JUMP · CH. ${chap.num}</span>
-              <span class="font-mono text-[11px] font-bold tabular-nums">VOL. ${chap.vol} · PAGE 01 / ${String(total).padStart(2, '0')}</span>
-            </div>
-            <div class="relative border-[3px] border-paper-ink bg-white p-5 sm:p-7 flex flex-col justify-between min-h-[420px] speedlines overflow-hidden">
-              <div class="flex items-center justify-between gap-4">
-                <div class="bg-paper-ink text-paper px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-widest">${chap.arc}</div>
-                <span class="font-manga text-3xl sm:text-4xl text-crimson tracking-wider -rotate-3">${panelA.sfx}</span>
-              </div>
-              <div class="my-6 border-2 border-paper-ink bg-paper/95 p-5 shadow-[6px_6px_0px_#1A1713]">
-                <p class="font-mono text-[11px] font-bold uppercase tracking-widest text-crimson mb-1">Chapter ${chap.num}</p>
-                <h2 class="font-display text-2xl sm:text-3xl font-bold text-paper-ink leading-tight mb-3">${chap.title}</h2>
-                <p class="text-sm text-paper-ink/85 leading-relaxed">${chap.summary}</p>
-              </div>
-              <div class="flex items-center justify-between border-t-2 border-paper-ink pt-3 text-xs font-mono font-semibold">
-                <span>EIICHIRO ODA · GRAND LINE LOGBOOK</span>
-                <span class="text-crimson">PREVIEW DECK</span>
-              </div>
-            </div>
-          `;
-        } else if (pageNum === 2 || pageNum === 4) {
-          const p = pageNum === 2 ? panelA : panelB;
-          pageWrap.innerHTML = `
-            <div class="flex items-center justify-between text-[11px] font-mono font-bold text-paper-ink/70">
-              <span>CH. ${chap.num} · ${chap.title.toUpperCase()}</span>
-              <span class="tabular-nums">PAGE 0${pageNum} / 0${total}</span>
-            </div>
-            <div class="grid grid-cols-1 gap-3">
-              <div class="border-[3px] border-paper-ink bg-white p-4 min-h-[210px] flex flex-col justify-between relative screentone">
-                <div class="flex items-center justify-between">
-                  <span class="bg-paper border border-paper-ink px-2 py-0.5 font-mono text-[10px] font-bold uppercase">${p.scene}</span>
-                  <span class="font-manga text-2xl text-paper-ink tracking-wider">${p.sfx}</span>
-                </div>
-                <div class="self-end max-w-[82%] bg-white border-2 border-paper-ink rounded-2xl px-4 py-3 shadow-[4px_4px_0px_#1A1713]">
-                  <p class="font-mono text-[10px] font-bold text-crimson uppercase mb-0.5">${p.speaker}</p>
-                  <p class="text-sm sm:text-base font-bold text-paper-ink leading-snug">“${p.line}”</p>
-                </div>
-              </div>
-              <div class="grid grid-cols-2 gap-3">
-                <div class="border-[3px] border-paper-ink bg-paper p-3.5 min-h-[170px] flex flex-col justify-between">
-                  <span class="font-mono text-[10px] font-bold uppercase text-paper-ink/60">REACTION PANEL</span>
-                  <div class="bg-white border-2 border-paper-ink rounded-xl px-3 py-2 text-xs font-semibold">
-                    “The tide of the ${chap.sagaLabel} era is turning right before our eyes!”
-                  </div>
-                </div>
-                <div class="border-[3px] border-paper-ink bg-paper-ink text-paper p-3.5 min-h-[170px] flex flex-col justify-between">
-                  <span class="font-mono text-[10px] font-bold uppercase text-gold-bright">NARRATOR BOX</span>
-                  <p class="text-xs leading-relaxed text-paper/90">${chap.summary}</p>
-                </div>
-              </div>
-            </div>
-          `;
-        } else if (pageNum === 3) {
-          pageWrap.innerHTML = `
-            <div class="flex items-center justify-between text-[11px] font-mono font-bold text-paper-ink/70">
-              <span>KEY CLIMAX · ${chap.arc.toUpperCase()}</span>
-              <span class="tabular-nums">PAGE 0${pageNum} / 0${total}</span>
-            </div>
-            <div class="border-[3px] border-paper-ink bg-white p-5 min-h-[410px] flex flex-col justify-between speedlines relative">
-              <div class="flex items-center justify-between">
-                <span class="font-manga text-4xl sm:text-5xl text-paper-ink tracking-wider">${panelB.sfx}</span>
-                <span class="bg-crimson text-on-crimson font-mono text-[11px] font-bold px-2.5 py-1 uppercase">${chap.sagaLabel}</span>
-              </div>
-              <div class="my-auto mx-auto max-w-md bg-white border-[3px] border-paper-ink rounded-2xl p-5 text-center shadow-[7px_7px_0px_#1A1713]">
-                <p class="font-mono text-[11px] font-bold text-crimson uppercase tracking-widest mb-1">${panelB.speaker}</p>
-                <p class="font-display text-xl sm:text-2xl font-bold text-paper-ink leading-snug">“${panelB.line}”</p>
-              </div>
-              <div class="flex items-center justify-between border-t-2 border-paper-ink pt-2 text-[11px] font-mono font-bold">
-                <span>${panelB.scene}</span>
-                <span>READ RIGHT-TO-LEFT ◀</span>
-              </div>
-            </div>
-          `;
-        } else {
-          pageWrap.innerHTML = `
-            <div class="flex items-center justify-between text-[11px] font-mono font-bold text-paper-ink/70">
-              <span>END OF CHAPTER ${chap.num} PREVIEW</span>
-              <span class="tabular-nums">PAGE 0${pageNum} / 0${total}</span>
-            </div>
-            <div class="border-[3px] border-paper-ink bg-paper p-6 min-h-[410px] flex flex-col items-center justify-center text-center gap-4">
-              <span class="font-manga text-3xl text-crimson tracking-wider">TO BE CONTINUED...</span>
-              <p class="text-sm font-semibold text-paper-ink max-w-md">
-                Admins can click <strong>Admin Upload PDF</strong> above to publish a full chapter PDF, or drop local JPG/PNG pages directly onto this stage.
-              </p>
-              <div class="flex items-center gap-2 text-xs font-mono text-paper-ink/70">
-                <span>Supports PDF Chapters</span>
-                <span>·</span>
-                <span>RTL Single</span>
-                <span>·</span>
-                <span>2-Page Spread</span>
-              </div>
-            </div>
-          `;
-        }
-        return pageWrap;
-      }
-
-      function buildLocalImageNode(fileObj, idx, total) {
-        const wrap = document.createElement('figure');
-        wrap.className = 'w-full max-w-[780px] flex flex-col items-center gap-1.5';
-        const captionColor = state.paperLight ? 'text-ink-muted' : 'text-parchment';
-        wrap.innerHTML = `
-          <img src="${fileObj.url}" alt="Manga page ${idx + 1}" class="w-full h-auto rounded-sm shadow-2xl border-2 border-paper-ink bg-white">
-          <figcaption class="font-mono text-[11px] ${captionColor} tabular-nums">${fileObj.name} · Page ${idx + 1} / ${total}</figcaption>
-        `;
-        return wrap;
-      }
-
-      function buildPdfEmbedNode(chap) {
-        const wrap = document.createElement('div');
-        wrap.className = 'w-full max-w-[820px] bg-parchment-card border-2 border-border-sepia rounded-lg overflow-hidden shadow-2xl';
-        wrap.innerHTML = `
-          <div class="bg-sea-navy text-on-sea px-4 py-2 flex items-center justify-between text-label-sm">
-            <span>Ch. ${chap.num} — ${chap.title} (PDF)</span>
-            <span class="font-mono text-[11px]">${chap.pdfFileName || 'Chapter.pdf'}</span>
-          </div>
-          <object data="${chap.pdfBlobUrl}" type="application/pdf" class="w-full h-[680px] bg-white">
-            <div class="p-8 text-center text-ink">
-              <p class="text-title-sm mb-2">PDF preview is ready.</p>
-              <a href="${chap.pdfBlobUrl}" target="_blank" rel="noopener" class="inline-block px-4 py-2 rounded bg-crimson text-on-crimson text-label-sm">Open PDF in New Tab</a>
-            </div>
-          </object>
-        `;
-        return wrap;
-      }
-
-      function renderPages() {
-        const viewport = document.getElementById('page-viewport');
-        const chap = getActiveChapter();
-        const total = getPageCount();
-        state.pageIndex = Math.max(0, Math.min(total - 1, state.pageIndex));
-
-        viewport.innerHTML = '';
-        viewport.style.transform = `scale(${state.zoom / 100})`;
-
-        if (state.localPages.length === 0 && chap.pdfBlobUrl && (!chap.pdfPages || chap.pdfPages.length === 0)) {
-          viewport.appendChild(buildPdfEmbedNode(chap));
-          document.getElementById('page-scrubber').max = 1;
-          document.getElementById('page-scrubber').value = 1;
-          document.getElementById('page-counter').textContent = 'PDF View';
-          return;
-        }
-
-        const renderOne = (idx) => {
-          if (state.localPages.length > 0) {
-            return buildLocalImageNode(state.localPages[idx], idx, total);
-          }
-          if (chap.pdfPages && chap.pdfPages.length > 0) {
-            return buildLocalImageNode({ name: `${chap.pdfFileName || 'Chapter.pdf'}`, url: chap.pdfPages[idx] }, idx, total);
-          }
-          return buildSampleMangaPage(chap, idx + 1, total);
-        };
-
-        if (state.mode === 'vertical') {
-          for (let i = 0; i < total; i++) {
-            viewport.appendChild(renderOne(i));
-          }
-        } else if (state.mode === 'spread') {
-          const row = document.createElement('div');
-          row.className = 'w-full flex flex-col md:flex-row items-start justify-center gap-4';
-          const rightIdx = state.pageIndex;
-          const leftIdx = state.pageIndex + 1 < total ? state.pageIndex + 1 : null;
-          if (leftIdx !== null) {
-            const leftEl = renderOne(leftIdx);
-            leftEl.classList.add('md:max-w-[520px]');
-            row.appendChild(leftEl);
-          }
-          const rightEl = renderOne(rightIdx);
-          rightEl.classList.add('md:max-w-[520px]');
-          row.appendChild(rightEl);
-          viewport.appendChild(row);
-        } else {
-          viewport.appendChild(renderOne(state.pageIndex));
-        }
-
-        const scrubber = document.getElementById('page-scrubber');
-        scrubber.max = total;
-        scrubber.value = state.pageIndex + 1;
-        document.getElementById('page-counter').textContent = `Page ${state.pageIndex + 1} / ${total}`;
-      }
-
-      function updateHeader() {
-        const c = getActiveChapter();
-        document.getElementById('hdr-saga-pill').textContent = c.sagaLabel;
-        document.getElementById('hdr-vol').textContent = `Vol. ${c.vol}`;
-        document.getElementById('hdr-chapter-title').textContent = `Ch. ${c.num} — ${c.title}`;
-
-        const isSaved = state.bookmarks.has(c.num);
-        const icon = document.getElementById('bookmark-icon');
-        const label = document.getElementById('bookmark-label');
-        icon.style.fontVariationSettings = isSaved ? "'FILL' 1" : "'FILL' 0";
-        icon.classList.toggle('text-gold', isSaved);
-        icon.classList.toggle('text-ink-muted', !isSaved);
-        label.textContent = isSaved ? 'Bookmarked' : 'Bookmark';
-      }
-
-      function selectChapter(num) {
-        state.activeChapterNum = num;
-        state.pageIndex = 0;
-        const c = getActiveChapter();
-        if (c.isPdf) {
-          document.getElementById('source-mode-title').textContent = `Admin PDF · Ch. ${c.num}`;
-          document.getElementById('source-mode-sub').textContent = c.pdfFileName || `${c.pages} pages`;
-        } else if (state.localPages.length === 0) {
-          document.getElementById('source-mode-title').textContent = 'Interactive Preview Deck';
-          document.getElementById('source-mode-sub').textContent = 'Upload a PDF or drop chapter images to read';
-        }
-        updateHeader();
-        renderChapterList();
-        renderPages();
-        document.getElementById('reader-stage').scrollTop = 0;
-      }
-
-      function stepPage(delta) {
-        const total = getPageCount();
-        const step = state.mode === 'spread' ? 2 : 1;
-        const next = state.pageIndex + delta * step;
-        if (next >= 0 && next < total) {
-          state.pageIndex = next;
-          renderPages();
-          document.getElementById('reader-stage').scrollTop = 0;
-        }
-      }
-
-      function loadFiles(fileList) {
-        const imgs = Array.from(fileList)
-          .filter((f) => f.type.startsWith('image/'))
-          .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-        if (imgs.length === 0) return;
-
-        state.localPages.forEach((p) => URL.revokeObjectURL(p.url));
-        state.localPages = imgs.map((f) => ({ name: f.name, url: URL.createObjectURL(f) }));
-        state.pageIndex = 0;
-
-        document.getElementById('source-mode-title').textContent = `Local Chapter (${imgs.length} pages)`;
-        document.getElementById('source-mode-sub').textContent = imgs[0].name;
-        document.getElementById('clear-local-btn').hidden = false;
-        renderPages();
-      }
-
-      // Admin Section Logic (Password Protected: Add, Edit, Delete Chapters)
-      const ADMIN_PASS = 'Nogamenolife03?';
-      let adminUnlocked = false;
-      let pendingPdfFile = null;
-      let editingChapterNum = null; // null = Add mode, number = Edit mode
-      let adminTab = 'manage'; // 'manage' | 'form'
-
-      const adminModal = document.getElementById('admin-upload-modal');
-      const adminAuthForm = document.getElementById('admin-auth-form');
-      const adminWorkspace = document.getElementById('admin-workspace');
-      const adminManageView = document.getElementById('admin-manage-view');
-      const adminPdfForm = document.getElementById('admin-pdf-form');
-      const admAuthError = document.getElementById('adm-auth-error');
-      const admError = document.getElementById('adm-error');
-      const lockAdminBtn = document.getElementById('lock-admin-btn');
-
-      function setAdminTab(tab) {
-        adminTab = tab;
-        const isManage = tab === 'manage';
-        adminManageView.hidden = !isManage;
-        adminPdfForm.hidden = isManage;
-        const tabManageBtn = document.getElementById('adm-tab-manage');
-        const tabFormBtn = document.getElementById('adm-tab-form');
-        tabManageBtn.className = isManage
-          ? 'px-3 py-1.5 rounded text-label-sm bg-sea-navy text-on-sea flex items-center gap-1.5'
-          : 'px-3 py-1.5 rounded text-label-sm bg-parchment-card border border-border-sepia text-ink hover:bg-parchment-deep flex items-center gap-1.5';
-        tabFormBtn.className = !isManage
-          ? 'px-3 py-1.5 rounded text-label-sm bg-sea-navy text-on-sea flex items-center gap-1.5'
-          : 'px-3 py-1.5 rounded text-label-sm bg-parchment-card border border-border-sepia text-ink hover:bg-parchment-deep flex items-center gap-1.5';
-      }
-
-      function renderAdminChapterTable() {
-        const table = document.getElementById('adm-chapter-table');
-        const q = (document.getElementById('adm-manage-search').value || '').trim().toLowerCase();
-        const rows = CHAPTERS.filter((c) => {
-          if (!q) return true;
-          return `${c.num} ${c.title} ${c.arc} ${c.sagaLabel}`.toLowerCase().includes(q);
-        });
-
-        document.getElementById('adm-status-pill').textContent = `${CHAPTERS.length} total chapters`;
-        table.innerHTML = '';
-
-        if (rows.length === 0) {
-          table.innerHTML = '<div class="p-6 text-center text-body-sm text-ink-muted">No chapters match your search.</div>';
-          return;
-        }
-
-        rows.forEach((c) => {
-          const row = document.createElement('div');
-          row.className = 'px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-parchment-deep/60 transition-colors';
-          row.innerHTML = `
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1.5">
-                <span class="font-mono text-mono-sm font-bold text-crimson tabular-nums">Ch. ${c.num}</span>
-                <span class="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded-sm bg-parchment-card border border-border-sepia text-ink-muted">${c.sagaLabel}</span>
-                ${c.isPdf ? '<span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-sm bg-sea-navy text-on-sea">PDF</span>' : ''}
-              </div>
-              <p class="text-title-sm text-ink truncate">${c.title}</p>
-              <p class="text-[11px] text-ink-muted truncate">Vol. ${c.vol} · ${c.arc} · ${c.pages}p</p>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" data-action="edit" class="px-2.5 py-1 rounded bg-parchment-card border border-border-sepia hover:bg-sea-navy hover:text-on-sea text-label-sm text-ink flex items-center gap-1 transition-colors">
-                <span class="material-symbols-outlined text-[15px]">edit</span>
-                <span>Edit</span>
-              </button>
-              <button type="button" data-action="delete" class="px-2.5 py-1 rounded bg-parchment-card border border-border-sepia hover:bg-crimson hover:text-on-crimson text-label-sm text-crimson flex items-center gap-1 transition-colors">
-                <span class="material-symbols-outlined text-[15px]">delete</span>
-                <span>Delete</span>
-              </button>
-            </div>
-          `;
-          row.querySelector('[data-action="edit"]').addEventListener('click', () => openAdminFormForEdit(c));
-          row.querySelector('[data-action="delete"]').addEventListener('click', () => deleteAdminChapter(c.num));
-          table.appendChild(row);
-        });
-      }
-
-      function openAdminFormForAdd() {
-        editingChapterNum = null;
-        pendingPdfFile = null;
-        admError.hidden = true;
-        const maxNum = CHAPTERS.reduce((m, c) => Math.max(m, c.num), 1134);
-        document.getElementById('adm-chap-num').value = maxNum + 1;
-        document.getElementById('adm-vol-num').value = 111;
-        document.getElementById('adm-chap-title').value = '';
-        document.getElementById('adm-saga').value = 'final';
-        document.getElementById('adm-arc').value = 'Elbaph Arc';
-        document.getElementById('adm-summary').value = '';
-        document.getElementById('adm-file-name').textContent = 'Click to select a PDF file or drag & drop';
-        document.getElementById('adm-file-meta').textContent = 'Supports multi-page manga chapter PDFs';
-        document.getElementById('adm-pdf-optional-hint').textContent = '(required for new PDF upload)';
-        document.getElementById('adm-form-heading').textContent = 'Add New Chapter (PDF)';
-        document.getElementById('adm-tab-form-label').textContent = 'Add Chapter (PDF)';
-        document.getElementById('publish-pdf-btn').querySelector('span:last-child').textContent = 'Publish Chapter';
-        setAdminTab('form');
-      }
-
-      function openAdminFormForEdit(chap) {
-        editingChapterNum = chap.num;
-        pendingPdfFile = null;
-        admError.hidden = true;
-        document.getElementById('adm-chap-num').value = chap.num;
-        document.getElementById('adm-vol-num').value = chap.vol;
-        document.getElementById('adm-chap-title').value = chap.title;
-        document.getElementById('adm-saga').value = chap.saga;
-        document.getElementById('adm-arc').value = chap.arc;
-        document.getElementById('adm-summary').value = chap.summary || '';
-        document.getElementById('adm-file-name').textContent = chap.pdfFileName || 'Keep current chapter pages (or choose a replacement PDF)';
-        document.getElementById('adm-file-meta').textContent = chap.isPdf ? 'Current PDF attached · drop a new one to replace' : 'Optional: attach a PDF to convert this chapter';
-        document.getElementById('adm-pdf-optional-hint').textContent = '(optional when editing)';
-        document.getElementById('adm-form-heading').textContent = `Edit Chapter ${chap.num}`;
-        document.getElementById('adm-tab-form-label').textContent = `Edit Ch. ${chap.num}`;
-        document.getElementById('publish-pdf-btn').querySelector('span:last-child').textContent = 'Save Changes';
-        setAdminTab('form');
-      }
-
-      function deleteAdminChapter(num) {
-        if (CHAPTERS.length <= 1) {
-          document.getElementById('adm-status-pill').textContent = 'Keep at least 1 chapter in the library';
-          return;
-        }
-        const idx = CHAPTERS.findIndex((c) => c.num === num);
-        if (idx < 0) return;
-        const removed = CHAPTERS[idx];
-        if (removed.pdfBlobUrl) URL.revokeObjectURL(removed.pdfBlobUrl);
-        CHAPTERS.splice(idx, 1);
-        markChapterDeletedInDb(num);
-        state.bookmarks.delete(num);
-        saveBookmarks();
-
-        if (state.activeChapterNum === num) {
-          const fallback = CHAPTERS[Math.min(idx, CHAPTERS.length - 1)];
-          selectChapter(fallback.num);
-        } else {
-          renderChapterList();
-          updateHeader();
-        }
-        renderAdminChapterTable();
-      }
-
-      function syncAdminView() {
-        adminAuthForm.hidden = adminUnlocked;
-        adminWorkspace.hidden = !adminUnlocked;
-        lockAdminBtn.hidden = !adminUnlocked;
-        if (adminUnlocked) {
-          renderAdminChapterTable();
-          setAdminTab(adminTab);
-        }
-      }
-
-      function openAdminModal() {
-        admError.hidden = true;
-        admAuthError.hidden = true;
-        adminTab = 'manage';
-        syncAdminView();
-        adminModal.hidden = false;
-        if (!adminUnlocked) {
-          document.getElementById('adm-password-input').value = '';
-          setTimeout(() => document.getElementById('adm-password-input').focus(), 20);
-        }
-      }
-
-      function closeAdminModal() {
-        adminModal.hidden = true;
-      }
-
-      document.getElementById('toggle-adm-pw-btn').addEventListener('click', () => {
-        const inp = document.getElementById('adm-password-input');
-        const icon = document.getElementById('toggle-adm-pw-icon');
-        const isHidden = inp.type === 'password';
-        inp.type = isHidden ? 'text' : 'password';
-        icon.textContent = isHidden ? 'visibility_off' : 'visibility';
-      });
-
-      adminAuthForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const entered = document.getElementById('adm-password-input').value;
-        if (entered !== ADMIN_PASS) {
-          admAuthError.textContent = 'Incorrect admin password. Please try again.';
-          admAuthError.hidden = false;
-          return;
-        }
-        adminUnlocked = true;
-        admAuthError.hidden = true;
-        document.getElementById('adm-password-input').value = '';
-        adminTab = 'manage';
-        syncAdminView();
-      });
-
-      lockAdminBtn.addEventListener('click', () => {
-        adminUnlocked = false;
-        syncAdminView();
-      });
-
-      document.getElementById('adm-tab-manage').addEventListener('click', () => {
-        renderAdminChapterTable();
-        setAdminTab('manage');
-      });
-      document.getElementById('adm-tab-form').addEventListener('click', openAdminFormForAdd);
-      document.getElementById('adm-new-chap-btn').addEventListener('click', openAdminFormForAdd);
-      document.getElementById('adm-back-to-list-btn').addEventListener('click', () => {
-        renderAdminChapterTable();
-        setAdminTab('manage');
-      });
-      document.getElementById('adm-manage-search').addEventListener('input', renderAdminChapterTable);
-
-      function setPendingPdf(file) {
-        if (!file || (!file.type.includes('pdf') && !file.name.toLowerCase().endsWith('.pdf'))) {
-          admError.textContent = 'Please choose a valid .pdf manga chapter file.';
-          admError.hidden = false;
-          return;
-        }
-        admError.hidden = true;
-        pendingPdfFile = file;
-        document.getElementById('adm-file-name').textContent = file.name;
-        document.getElementById('adm-file-meta').textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB · Ready to publish`;
-      }
-
-      async function renderPdfToImages(file) {
-        if (!window.pdfjsLib) return null;
-        try {
-          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-          const buf = await file.arrayBuffer();
-          const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
-          const urls = [];
-          for (let i = 1; i <= pdf.numPages; i++) {
-            const page = await pdf.getPage(i);
-            const vp = page.getViewport({ scale: 1.5 });
-            const c = document.createElement('canvas');
-            c.width = vp.width;
-            c.height = vp.height;
-            await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-            urls.push(c.toDataURL('image/jpeg', 0.9));
-          }
-          return urls;
-        } catch (err) {
-          return null;
-        }
-      }
-
-      document.getElementById('open-admin-modal-btn').addEventListener('click', openAdminModal);
-      document.getElementById('close-admin-modal-btn').addEventListener('click', closeAdminModal);
-      document.getElementById('cancel-auth-modal-btn').addEventListener('click', closeAdminModal);
-      document.getElementById('cancel-admin-modal-btn').addEventListener('click', closeAdminModal);
-
-      document.getElementById('admin-pdf-input').addEventListener('change', (e) => {
-        if (e.target.files && e.target.files[0]) setPendingPdf(e.target.files[0]);
-      });
-
-      const admDrop = document.getElementById('adm-dropzone');
-      admDrop.addEventListener('dragover', (e) => { e.preventDefault(); });
-      admDrop.addEventListener('drop', (e) => {
-        e.preventDefault();
-        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
-          setPendingPdf(e.dataTransfer.files[0]);
-        }
-      });
-
-      adminPdfForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        if (!adminUnlocked) {
-          syncAdminView();
-          return;
-        }
-        const isEdit = editingChapterNum !== null;
-        if (!isEdit && !pendingPdfFile) {
-          admError.textContent = 'Select a PDF file before publishing a new chapter.';
-          admError.hidden = false;
-          return;
-        }
-
-        const publishBtn = document.getElementById('publish-pdf-btn');
-        publishBtn.disabled = true;
-        publishBtn.querySelector('span:last-child').textContent = pendingPdfFile ? 'Processing PDF...' : 'Saving...';
-
-        const num = parseInt(document.getElementById('adm-chap-num').value, 10);
-        const vol = parseInt(document.getElementById('adm-vol-num').value, 10);
-        const title = document.getElementById('adm-chap-title').value.trim();
-        const saga = document.getElementById('adm-saga').value;
-        const arc = document.getElementById('adm-arc').value.trim();
-        const customSummary = document.getElementById('adm-summary').value.trim();
-        const sagaLabelMap = {
-          'final': 'FINAL SAGA',
-          'wano': 'WANO',
-          'summit': 'SUMMIT WAR',
-          'water7': 'WATER 7',
-          'arabasta': 'ARABASTA',
-          'east-blue': 'EAST BLUE'
-        };
-
-        let pdfBlobUrl = null;
-        let pdfPages = null;
-        let pdfFileName = null;
-        if (pendingPdfFile) {
-          pdfBlobUrl = URL.createObjectURL(pendingPdfFile);
-          pdfPages = await renderPdfToImages(pendingPdfFile);
-          pdfFileName = pendingPdfFile.name;
-        }
-
-        const existing = isEdit ? CHAPTERS.find((c) => c.num === editingChapterNum) : null;
-        const updatedChap = {
-          num,
-          vol,
-          saga,
-          sagaLabel: sagaLabelMap[saga] || 'NEW CHAPTER',
-          title,
-          arc,
-          pages: pdfPages ? pdfPages.length : (existing ? existing.pages : 1),
-          summary: customSummary || (existing ? existing.summary : `Uploaded by Admin (${pdfFileName}).`),
-          isPdf: Boolean(pendingPdfFile || (existing && existing.isPdf)),
-          pdfFileName: pdfFileName || (existing ? existing.pdfFileName : null),
-          pdfBlobUrl: pdfBlobUrl || (existing ? existing.pdfBlobUrl : null),
-          pdfPages: pdfPages || (existing ? existing.pdfPages : null),
-          panels: existing ? existing.panels : [
-            { sfx: 'PDF!!', speaker: 'ADMIN', line: title, scene: arc },
-            { sfx: 'READ!!', speaker: 'LOGBOOK', line: `Chapter ${num} published.`, scene: sagaLabelMap[saga] || 'GRAND LINE' }
-          ]
-        };
-
-        if (isEdit) {
-          const oldIdx = CHAPTERS.findIndex((c) => c.num === editingChapterNum);
-          if (oldIdx >= 0) CHAPTERS[oldIdx] = updatedChap;
-        } else {
-          const dupIdx = CHAPTERS.findIndex((c) => c.num === num);
-          if (dupIdx >= 0) CHAPTERS[dupIdx] = updatedChap;
-          else CHAPTERS.push(updatedChap);
-        }
-        CHAPTERS.sort((a, b) => a.num - b.num);
-
-        if (pendingPdfFile) {
-          state.localPages.forEach((p) => URL.revokeObjectURL(p.url));
-          state.localPages = [];
-          document.getElementById('clear-local-btn').hidden = true;
-        }
-
-        publishBtn.disabled = false;
-        publishBtn.querySelector('span:last-child').textContent = 'Publish Chapter';
-        pendingPdfFile = null;
-        editingChapterNum = null;
-
-        renderAdminChapterTable();
-        setAdminTab('manage');
-        selectChapter(num);
-      });
-
-      // Event Listeners
-      document.getElementById('chapter-search').addEventListener('input', (e) => {
-        state.search = e.target.value;
-        renderChapterList();
-      });
-
-      document.querySelectorAll('.saga-pill').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          state.sagaFilter = btn.dataset.saga;
-          document.querySelectorAll('.saga-pill').forEach((b) => {
-            const active = b.dataset.saga === state.sagaFilter;
-            b.className = active
-              ? 'saga-pill px-2 py-1 rounded-sm text-[11px] font-semibold bg-sea-navy text-on-sea'
-              : 'saga-pill px-2 py-1 rounded-sm text-[11px] font-semibold bg-parchment text-ink-muted hover:text-ink border border-border-sepia';
-          });
-          renderChapterList();
-        });
-      });
-
-      document.getElementById('filter-bookmarked-btn').addEventListener('click', () => {
-        state.onlySaved = !state.onlySaved;
-        document.getElementById('filter-bookmarked-btn').classList.toggle('text-crimson', state.onlySaved);
-        renderChapterList();
-      });
-
-      document.getElementById('bookmark-btn').addEventListener('click', () => {
-        if (state.bookmarks.has(state.activeChapterNum)) state.bookmarks.delete(state.activeChapterNum);
-        else state.bookmarks.add(state.activeChapterNum);
-        saveBookmarks();
-        updateHeader();
-        renderChapterList();
-      });
-
-      document.getElementById('prev-chap-btn').addEventListener('click', () => {
-        const idx = CHAPTERS.findIndex((c) => c.num === state.activeChapterNum);
-        if (idx > 0) selectChapter(CHAPTERS[idx - 1].num);
-      });
-
-      document.getElementById('next-chap-btn').addEventListener('click', () => {
-        const idx = CHAPTERS.findIndex((c) => c.num === state.activeChapterNum);
-        if (idx < CHAPTERS.length - 1) selectChapter(CHAPTERS[idx + 1].num);
-      });
-
-      document.querySelectorAll('.mode-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          state.mode = btn.dataset.mode;
-          document.querySelectorAll('.mode-btn').forEach((b) => {
-            const active = b.dataset.mode === state.mode;
-            b.className = active
-              ? 'mode-btn px-2.5 py-1 rounded-sm text-label-sm bg-sea-navy text-on-sea flex items-center gap-1'
-              : 'mode-btn px-2.5 py-1 rounded-sm text-label-sm text-ink-muted hover:text-ink flex items-center gap-1';
-          });
-          document.getElementById('prev-page-label').textContent = state.mode === 'vertical' ? 'Prev Page' : 'Next (RTL)';
-          document.getElementById('next-page-label').textContent = state.mode === 'vertical' ? 'Next Page' : 'Prev (RTL)';
-          renderPages();
-        });
-      });
-
-      document.getElementById('prev-page-btn').addEventListener('click', () => {
-        stepPage(state.mode === 'vertical' ? -1 : 1);
-      });
-      document.getElementById('next-page-btn').addEventListener('click', () => {
-        stepPage(state.mode === 'vertical' ? 1 : -1);
-      });
-
-      document.getElementById('page-scrubber').addEventListener('input', (e) => {
-        state.pageIndex = parseInt(e.target.value, 10) - 1;
-        renderPages();
-      });
-
-      document.getElementById('zoom-in-btn').addEventListener('click', () => {
-        state.zoom = Math.min(140, state.zoom + 10);
-        document.getElementById('zoom-label').textContent = `${state.zoom}%`;
-        renderPages();
-      });
-      document.getElementById('zoom-out-btn').addEventListener('click', () => {
-        state.zoom = Math.max(70, state.zoom - 10);
-        document.getElementById('zoom-label').textContent = `${state.zoom}%`;
-        renderPages();
-      });
-
-      document.getElementById('paper-tone-btn').addEventListener('click', () => {
-        state.paperLight = !state.paperLight;
-        const stage = document.getElementById('reader-stage');
-        stage.classList.toggle('bg-sea-deep', !state.paperLight);
-        stage.classList.toggle('bg-parchment', state.paperLight);
-        document.getElementById('paper-tone-label').textContent = state.paperLight ? 'Aged Parchment' : 'Grand Line Sea';
-        renderPages();
-      });
-
-      document.getElementById('toggle-sidebar-btn').addEventListener('click', () => {
-        const sb = document.getElementById('chapter-sidebar');
-        const main = document.getElementById('reader-main');
-        const willHide = !sb.hidden;
-        sb.hidden = willHide;
-        main.classList.toggle('lg:col-span-8', !willHide);
-        main.classList.toggle('xl:col-span-9', !willHide);
-        main.classList.toggle('lg:col-span-12', willHide);
-        main.classList.toggle('xl:col-span-12', willHide);
-      });
-
-      document.getElementById('local-file-input').addEventListener('change', (e) => {
-        if (e.target.files) loadFiles(e.target.files);
-      });
-
-      document.getElementById('clear-local-btn').addEventListener('click', () => {
-        state.localPages.forEach((p) => URL.revokeObjectURL(p.url));
-        state.localPages = [];
-        state.pageIndex = 0;
-        document.getElementById('source-mode-title').textContent = 'Interactive Preview Deck';
-        document.getElementById('source-mode-sub').textContent = 'Upload a PDF or drop chapter images to read';
-        document.getElementById('clear-local-btn').hidden = true;
-        renderPages();
-      });
-
-      const stage = document.getElementById('reader-stage');
-      stage.addEventListener('dragover', (e) => { e.preventDefault(); });
-      stage.addEventListener('drop', (e) => {
-        e.preventDefault();
-        if (e.dataTransfer && e.dataTransfer.files) loadFiles(e.dataTransfer.files);
-      });
-
-      window.addEventListener('keydown', (e) => {
-        if (!adminModal.hidden && e.key === 'Escape') { closeAdminModal(); return; }
-        if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT')) return;
-        if (e.key === 'ArrowLeft') stepPage(state.mode === 'vertical' ? -1 : 1);
-        else if (e.key === 'ArrowRight') stepPage(state.mode === 'vertical' ? 1 : -1);
-        else if (e.key.toLowerCase() === 'b') document.getElementById('bookmark-btn').click();
-      });
-
-      (async function initReader() {
-        await hydrateChaptersFromDb();
-        updateHeader();
-        renderChapterList();
-        renderPages();
-      })();
-    })();
-  </script>
-
-
-</body></html>
+<body>
+<header>
+  <h1>My Comic Reader</h1>
+  <button id="adminBtn">Admin</button>
+</header>
+<main>
+  <div id="status" role="status"></div>
+
+  <form id="loginForm" hidden>
+    <input id="email" type="email" placeholder="Admin email" autocomplete="username" required>
+    <input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+    <button class="primary">Sign in</button>
+  </form>
+
+  <form id="uploadForm" hidden>
+    <strong id="formTitle">Add chapter</strong>
+    <input id="num" type="number" min="1" step="1" placeholder="Chapter number" required>
+    <input id="title" placeholder="Chapter title" required>
+    <input id="pdf" type="file" accept="application/pdf" required>
+    <button class="primary" id="saveBtn">Publish</button>
+    <button type="button" id="cancelBtn" hidden>Cancel edit</button>
+  </form>
+
+  <section id="list"></section>
+  <section id="reader" hidden>
+    <button id="backBtn">← All chapters</button>
+    <h2 id="readerTitle"></h2>
+    <div id="pages"></div>
+  </section>
+</main>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.0/+esm';
+import * as pdfjs from 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+
+// ===== PUT YOUR TWO VALUES HERE (Supabase dashboard > Connect, or Settings > API Keys) =====
+const SUPABASE_URL = 'https://omluqzpbebmenqjmiole.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_qLyUaBeVb6vVZv2Syl4l1A_xMmCGhZR';   // publishable key ONLY, never the secret key
+
+const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const say = msg => { $('status').textContent = msg; };
+const publicUrl = path => db.storage.from('comics').getPublicUrl(path).data.publicUrl;
+
+let chapters = [], isAdmin = false, editing = null, openToken = 0;
+
+async function loadChapters() {
+  const { data, error } = await db.from('chapters').select('*').order('num');
+  if (error) return say('Could not load chapters: ' + error.message);
+  chapters = data;
+  renderList();
+}
+
+function button(text, onClick, cls = '') {
+  const b = document.createElement('button');
+  b.textContent = text; b.className = cls; b.onclick = onClick;
+  return b;
+}
+
+function renderList() {
+  $('list').replaceChildren(...chapters.map(ch => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.append(button(`Chapter ${ch.num}: ${ch.title}`, () => openChapter(ch), 'open'));
+    if (isAdmin) row.append(button('Edit', () => startEdit(ch)), button('Delete', () => removeChapter(ch)));
+    return row;
+  }));
+  if (!chapters.length) $('list').textContent = 'No chapters yet.';
+}
+
+// ----- Reader -----
+async function openChapter(ch) {
+  const token = ++openToken;
+  $('list').hidden = true; $('reader').hidden = false;
+  $('readerTitle').textContent = `Chapter ${ch.num}: ${ch.title}`;
+  $('pages').replaceChildren();
+  say('Loading…');
+  try {
+    const pdf = await pdfjs.getDocument(publicUrl(ch.pdf_path)).promise;
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      if (token !== openToken) return;              // reader was closed
+      const viewport = page.getViewport({ scale: 1600 / page.getViewport({ scale: 1 }).width });
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width; canvas.height = viewport.height;
+      $('pages').append(canvas);
+      await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+      say(i < pdf.numPages ? `Loading page ${i + 1} of ${pdf.numPages}…` : '');
+    }
+  } catch (e) {
+    if (token === openToken) say('Could not open this PDF: ' + e.message);
+  }
+}
+
+$('backBtn').onclick = () => {
+  openToken++;
+  $('reader').hidden = true; $('list').hidden = false;
+  say('');
+};
+
+// ----- Admin -----
+async function refreshAdmin() {
+  const { data: { session } } = await db.auth.getSession();
+  isAdmin = false;
+  if (session) {
+    const { data } = await db.from('admins').select('user_id').eq('user_id', session.user.id);
+    isAdmin = !!data?.length;
+    if (!isAdmin) say('Signed in, but this account is not an admin.');
+  }
+  $('uploadForm').hidden = !isAdmin;
+  $('adminBtn').textContent = session ? 'Sign out' : 'Admin';
+  renderList();
+}
+
+$('adminBtn').onclick = async () => {
+  if ($('adminBtn').textContent === 'Sign out') {
+    await db.auth.signOut();
+    resetForm(); say('');
+    await refreshAdmin();
+  } else {
+    $('loginForm').hidden = !$('loginForm').hidden;
+  }
+};
+
+$('loginForm').onsubmit = async e => {
+  e.preventDefault();
+  const { error } = await db.auth.signInWithPassword({ email: $('email').value, password: $('password').value });
+  if (error) return say('Sign in failed: ' + error.message);
+  $('loginForm').reset(); $('loginForm').hidden = true; say('');
+  await refreshAdmin();
+};
+
+function startEdit(ch) {
+  editing = ch;
+  $('formTitle').textContent = `Edit chapter ${ch.num}`;
+  $('num').value = ch.num; $('title').value = ch.title;
+  $('pdf').required = false;                        // keep the old PDF if none chosen
+  $('cancelBtn').hidden = false;
+  $('uploadForm').scrollIntoView({ behavior: 'smooth' });
+}
+
+function resetForm() {
+  editing = null;
+  $('uploadForm').reset();
+  $('formTitle').textContent = 'Add chapter';
+  $('pdf').required = true;
+  $('cancelBtn').hidden = true;
+}
+$('cancelBtn').onclick = resetForm;
+
+$('uploadForm').onsubmit = async e => {
+  e.preventDefault();
+  const old = editing, file = $('pdf').files[0];
+  const row = { num: Number($('num').value), title: $('title').value.trim() };
+  if (file && file.size > 50 * 1024 * 1024) return say('That PDF is over 50 MB. Compress it first.');
+  $('saveBtn').disabled = true;
+  say('Saving…');
+  try {
+    if (file) {
+      row.pdf_path = `${crypto.randomUUID()}.pdf`;
+      const { error } = await db.storage.from('comics').upload(row.pdf_path, file, { contentType: 'application/pdf' });
+      if (error) throw error;
+    }
+    const query = old
+      ? db.from('chapters').update(row).eq('id', old.id)
+      : db.from('chapters').insert(row);
+    const { data, error } = await query.select();
+    if (error || !data.length) {
+      if (file) await db.storage.from('comics').remove([row.pdf_path]);   // don't leave an orphan file
+      if (error?.code === '23505') throw new Error('That chapter number already exists.');
+      throw error || new Error('Not allowed.');
+    }
+    if (old && file) await db.storage.from('comics').remove([old.pdf_path]);
+    resetForm();
+    say('Saved. Everyone can see it now.');
+    await loadChapters();
+  } catch (err) {
+    say('Save failed: ' + err.message);
+  } finally {
+    $('saveBtn').disabled = false;
+  }
+};
+
+async function removeChapter(ch) {
+  if (!confirm(`Delete chapter ${ch.num}?`)) return;
+  const { data, error } = await db.from('chapters').delete().eq('id', ch.id).select();
+  if (error || !data.length) return say('Delete failed: ' + (error?.message || 'not allowed'));
+  const { error: fileError } = await db.storage.from('comics').remove([ch.pdf_path]);
+  say(fileError ? 'Chapter removed, but its file stayed: ' + fileError.message : 'Deleted.');
+  if (editing?.id === ch.id) resetForm();
+  await loadChapters();
+}
+
+await loadChapters();
+await refreshAdmin();
+</script>
+</body>
+</html>
